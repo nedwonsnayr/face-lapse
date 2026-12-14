@@ -15,7 +15,7 @@ rsync -az --delete \
   ./ "$HOST:face-lapse/"
 
 echo "==> Building and restarting"
-ssh "$HOST" 'cd face-lapse && docker compose up -d --build && docker image prune -f >/dev/null'
+ssh "$HOST" 'cd face-lapse && docker compose up -d --build && ./scripts/docker-cleanup.sh'
 
 echo "==> Waiting for health"
 ssh "$HOST" 'for i in $(seq 1 60); do docker compose -f face-lapse/docker-compose.yml exec -T app curl -fs http://127.0.0.1:8000/api/health 2>/dev/null && exit 0; sleep 2; done; exit 1'

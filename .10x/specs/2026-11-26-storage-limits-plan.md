@@ -14,7 +14,7 @@ Face Lapse stores everything on the Oracle Always Free VM's 100 GB boot volume. 
   - importing another person's archive, about 4 GB each;
   - a daily-selfie habit.
 - **Going over B2's free tier costs very little:** a few cents a month at this scale. The real risk is being surprised, not the cost.
-- **The VM disk is in no danger from photos.** Its one unbounded grower is exported videos: each export writes a new ~128 MB MP4 that is never deleted.
+- **The VM disk is in no danger from photos.** Its main unbounded grower is exported videos: each export writes a new ~128 MB MP4 that is never deleted. Docker's build cache also grows, in jumps of about 2 GB (see below).
 - **Recommendation:**
   - Let B2 run past 10 GB and pay the small bill.
   - Delete old exported videos automatically.
@@ -38,7 +38,7 @@ The filesystem is 96 GB on the 100 GB boot volume. **19 GB is used (19%) and 78 
 | Swapfile | 2 GB | |
 | Logs (`/var/log`) | 0.2 GB | The journal is 145 MB and bounded by journald's defaults |
 
-**Docker build cache isn't growing.** Almost all of it dates from the first builds on Nov 5. Later deploys add about 1–2 MB each. Docker 29.9 with BuildKit 0.34 also garbage-collects its build cache automatically, with no `daemon.json` override.
+**Docker build cache grows in jumps.** *(Corrected 2026-12-13. This paragraph first said the cache wasn't growing.)* Most deploys add only a few MB. When a base image or `backend/requirements.txt` changes, the large layers are rebuilt and the old copies stay. The Nov 26 deploy picked up a new `python:3.12-slim-bookworm` image and took the cache from 6.1 GB to 8.3 GB. BuildKit does garbage-collect, but its default limit on this disk is about 72 GiB, too high to help. Each deploy now trims the cache to 4 GB (`scripts/docker-cleanup.sh`).
 
 ### B2 (restic repository)
 
@@ -107,10 +107,10 @@ All B2 figures start at 4.24 GB stored. Alerts are proposed at 8 GB, 80% of the 
 
 | Option | Cost | Tradeoffs | Verdict |
 |---|---|---|---|
-| **A. Delete exported videos after N days (e.g. 7)** | $0. Small app change. | Old download links stop working after N days, and videos are regenerated on demand. This removes the only unbounded grower. | **Recommended** |
+| **A. Delete exported videos after N days (e.g. 7)** | $0. Small app change. | Old download links stop working after N days, and videos are regenerated on demand. This removes the main unbounded grower. | **Recommended** |
 | **B. Grow the boot volume from 100 GB to 200 GB** | $0 within Always Free (home region only) | Online resize in the console plus `growpart` / `resize2fs`. Uses the whole free block allowance. | **Recommended when the disk passes 70%** or before a big import |
 | C. Attach a separate 100 GB block volume for `data/` | $0 within Always Free | Mount, fstab and compose path changes, plus a migration of `data/`. More moving parts than option B for the same space. | Not recommended |
-| D. `docker builder prune` | $0 | Reclaims about 6 GB once. BuildKit's own garbage collection already bounds the cache. | Optional one-off, not needed |
+| D. Cap Docker's build cache at 4 GB on each deploy | $0 | One full build is about 2.7 GB, so normal deploys stay fast. BuildKit's default limit (about 72 GiB) is too high to rely on. | **Done** (added 2026-12-13) |
 | E. Paid Oracle block storage past 200 GB | Not checked: Oracle's pricing page didn't return its rate table | Only relevant decades out at current pace. | Revisit if ever needed |
 
 ## Monitoring and alerts
