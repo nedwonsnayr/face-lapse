@@ -30,7 +30,8 @@ main() {
 
   echo "==> Building and restarting"
   docker compose up -d --build
-  docker image prune -f >/dev/null
+  # Missing when rolling back to a commit that predates it; never fail on it.
+  ./scripts/docker-cleanup.sh || echo "warning: Docker cleanup did not run" >&2
 
   echo "==> Waiting for health"
   for _ in $(seq 1 60); do

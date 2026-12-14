@@ -224,6 +224,10 @@ Set `STORAGE_HEALTHCHECK_URL` in the server `.env` to the ping URL of the `face-
 
 Exported MP4s (`data/videos/*.mp4`) are never backed up and are regenerated on demand, so the app deletes them after `VIDEO_RETENTION_DAYS` days (default `7`, by file modification time; `0` keeps them forever). The sweep runs when the app starts and then every hour, logs `Deleted N expired exported video(s)`, and only touches regular `.mp4` files directly inside `data/videos` (symlinks and other files are left alone). It skips a sweep while a video export is running. Downloading a deleted video returns "This video has expired. Download it again to regenerate."; exporting again creates a new file. Restart the app after changing the variable.
 
+### Docker build cache
+
+Docker keeps old build layers, and a new base image or a change to `backend/requirements.txt` adds about 2 GB of them. After each build, both deploy scripts run `scripts/docker-cleanup.sh`, which removes replaced images and trims the build cache to 4 GB, oldest-used layers first. One full build is about 2.7 GB, so the current layers stay cached. A failed cleanup prints a warning and doesn't fail the deploy. Check the size with `docker system df`.
+
 ## Archive experience rollout (migration 009)
 
 Migration 009 adds nullable `images.deleted_at` and a `(profile_id, deleted_at)` index; it does not move or rewrite photos. Trash is retained indefinitely and included in nightly backups. Only the explicit permanent-delete action removes original/aligned files. Copying between people uses independent UUID-named files, increasing disk usage accordingly.
