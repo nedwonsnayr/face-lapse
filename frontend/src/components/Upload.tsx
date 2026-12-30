@@ -85,6 +85,8 @@ const Upload = forwardRef<UploadHandle, UploadProps>(function Upload(
   const [guide, setGuide] = useState(true);
   const [delay, setDelay] = useState(3);
   const [countdown, setCountdown] = useState<number | null>(null);
+  // Width / height of the camera feed; the viewfinder takes this shape.
+  const [aspect, setAspect] = useState(3 / 4);
   const countdownTimer = useRef<ReturnType<typeof setInterval>>();
   useEffect(() => () => clearInterval(countdownTimer.current), []);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -317,6 +319,16 @@ const Upload = forwardRef<UploadHandle, UploadProps>(function Upload(
       else setCountdown(remaining);
     }, 1000);
   };
+  // The feed can change shape mid-session (rotating a phone); follow it.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!isWebcamActive || !video) return;
+    const resize = () => {
+      if (video.videoWidth && video.videoHeight) setAspect(video.videoWidth / video.videoHeight);
+    };
+    video.addEventListener("resize", resize);
+    return () => video.removeEventListener("resize", resize);
+  }, [isWebcamActive, webcamError]);
   useEffect(() => {
     if (!isWebcamActive) return;
     const key = (event: KeyboardEvent) => { if (event.key === "Escape") stopWebcam(); };
@@ -622,32 +634,29 @@ const Upload = forwardRef<UploadHandle, UploadProps>(function Upload(
           data-testid="webcam-modal"
           className={s.modalBackdrop}
           onClick={(e) => {
-            // Close on backdrop click
-            if (e.target === e.currentTarget) {
-              stopWebcam();
-            }
+            // Close on a click outside the camera frame
+            if (e.target === e.currentTarget) stopWebcam();
           }}
         >
-          <div className={s.modal} role="dialog" aria-modal="true" aria-labelledby="webcam-title">
-            <div className={s.modalHeader}>
-              <h3 id="webcam-title" className={s.modalTitle}>
-                Take a photo for {personName}
-              </h3>
-              <IconButton
-                data-testid="webcam-close-button"
-                icon="close"
-                label="Close"
-                onClick={stopWebcam}
-              />
-            </div>
-            {webcamError ? (
-              <div className={s.webcamError}>
-                <p>{webcamError}</p>
-                <Button onClick={startWebcam}>Try Again</Button>
-              </div>
-            ) : (
-              <>
-                <div className={s.videoFrame} style={{ position: "relative" }}>
+          <div
+            className={s.modal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="webcam-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) stopWebcam();
+            }}
+          >
+            {/* The frame takes the camera's own aspect ratio, so the preview,
+                the guide and the saved photo all cover the same area. */}
+            <div className={s.viewfinder} style={{ "--ar": aspect } as React.CSSProperties}>
+              {webcamError ? (
+                <div className={s.webcamError}>
+                  <p>{webcamError}</p>
+                  <Button onClick={startWebcam}>Try Again</Button>
+                </div>
+              ) : (
+                <>
                   <video
                     ref={videoRef}
                     autoPlay
@@ -656,12 +665,13 @@ const Upload = forwardRef<UploadHandle, UploadProps>(function Upload(
                     className={s.video}
                     data-testid="webcam-video"
                     onLoadedMetadata={() => {
+                      const video = videoRef.current;
+                      if (!video) return;
+                      if (video.videoWidth && video.videoHeight) setAspect(video.videoWidth / video.videoHeight);
                       // Ensure video plays when metadata loads
-                      if (videoRef.current) {
-                        videoRef.current.play().catch((err) => {
-                          console.error("Video play error on metadata:", err);
-                        });
-                      }
+                      video.play().catch((err) => {
+                        console.error("Video play error on metadata:", err);
+                      });
                     }}
                     onError={(e) => {
                       console.error("Video error:", e);
@@ -671,26 +681,69 @@ const Upload = forwardRef<UploadHandle, UploadProps>(function Upload(
                   {guide && previousPhoto && <img className={s.cameraGuide}
                     src={getAlignedImageUrl(previousPhoto.id, previousPhoto.content_hash, "frame")} alt="Previous selfie framing guide" />}
                   {countdown !== null && <span className={s.countdown} role="status" aria-live="assertive">{countdown}</span>}
-                </div>
-                <div className={s.cameraSettings}>
-                  {previousPhoto && <label><input type="checkbox" checked={guide} onChange={e => setGuide(e.target.checked)} /> Previous selfie guide</label>}
-                  <label>Timer <select aria-label="Capture timer" value={delay} onChange={e => setDelay(Number(e.target.value))} disabled={countdown !== null}>
-                    <option value={0}>Off</option><option value={3}>3 seconds</option><option value={5}>5 seconds</option>
-                  </select></label>
-                </div>
-                <div className={s.modalControls}>
+                </>
+              )}
+
+              <div className={s.topBar}>
+                <h3 id="webcam-title" className={s.modalTitle}>
+                  Take a photo for {personName}
+                </h3>
+                <IconButton
+                  data-testid="webcam-close-button"
+                  icon="close"
+                  label="Close"
+                  className={s.closeButton}
+                  onClick={stopWebcam}
+                />
+              </div>
+
+              {!webcamError && (
+                <div className={s.bottomBar}>
+                  <div className={s.barStart}>
+                    {previousPhoto && (
+                      <label className={s.pill} data-on={guide || undefined}>
+                        <input
+                          type="checkbox"
+                          className={s.pillCheck}
+                          aria-label="Previous selfie guide"
+                          checked={guide}
+                          onChange={(e) => setGuide(e.target.checked)}
+                        />
+                        <Icon name={guide ? "eye" : "eyeOff"} size={16} />
+                        <span className={s.pillLabel}>Guide</span>
+                      </label>
+                    )}
+                  </div>
                   <button
                     data-testid="webcam-capture-button"
                     className={s.shutter}
+                    data-counting={countdown !== null || undefined}
                     onClick={startCountdown}
                     aria-label={countdown === null ? "Capture" : "Cancel countdown"}
-                    title="Capture"
+                    title={countdown === null ? "Capture" : "Cancel countdown"}
                   >
                     <span className={s.shutterInner} />
                   </button>
+                  <div className={s.barEnd}>
+                    <label className={s.pill}>
+                      <span className={s.pillLabel}>Timer</span>
+                      <select
+                        className={s.pillSelect}
+                        aria-label="Capture timer"
+                        value={delay}
+                        onChange={(e) => setDelay(Number(e.target.value))}
+                        disabled={countdown !== null}
+                      >
+                        <option value={0}>Off</option>
+                        <option value={3}>3s</option>
+                        <option value={5}>5s</option>
+                      </select>
+                      <Icon name="chevron" size={14} />
+                    </label>
+                  </div>
                 </div>
-              </>
-            )}
+              )}
+            </div>
           </div>
         </div>
       )}
