@@ -61,6 +61,23 @@ const Upload = forwardRef<UploadHandle, UploadProps>(function Upload(
   const [lastResult, setLastResult] = useState<AlignResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // After a fresh upload (a camera shot or picked files), bring the staging
+  // tray into view so the Align button isn't left off screen on phones.
+  const trayRef = useRef<HTMLDivElement>(null);
+  const revealTray = useRef(false);
+  useEffect(() => {
+    if (stage !== "staging" || !revealTray.current) return;
+    revealTray.current = false;
+    const tray = trayRef.current;
+    if (!tray) return;
+    const align = tray.querySelector<HTMLButtonElement>('[data-testid="align-images-button"]');
+    const rect = (align ?? tray).getBoundingClientRect();
+    const topbar = parseFloat(getComputedStyle(tray).getPropertyValue("--topbar-h")) || 0;
+    if (rect.top < topbar || rect.bottom > window.innerHeight) {
+      tray.scrollIntoView({ block: "start" });
+    }
+    align?.focus({ preventScroll: true });
+  }, [stage]);
   
   // Webcam state
   const [isWebcamActive, setIsWebcamActive] = useState(false);
@@ -96,6 +113,7 @@ const Upload = forwardRef<UploadHandle, UploadProps>(function Upload(
       });
       uploaded.forEach((img) => knownPendingIds.current.add(img.id));
       setStagedImages(uploaded);
+      revealTray.current = true;
       setStage("staging");
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -467,7 +485,7 @@ const Upload = forwardRef<UploadHandle, UploadProps>(function Upload(
 
       {/* Staging tray: review uploaded originals before aligning */}
       {stage === "staging" && (
-        <div className={s.tray}>
+        <div ref={trayRef} className={`${s.tray} ${s.stagingTray}`}>
           <div className={s.trayHeader}>
             <div>
               <p className={s.eyebrow}>Ready to align</p>
