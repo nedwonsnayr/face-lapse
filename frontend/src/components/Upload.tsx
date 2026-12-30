@@ -26,6 +26,7 @@ interface UploadProps {
 export interface UploadHandle {
   openFilePicker: () => void;
   addFiles: (files: File[]) => void;
+  startWebcam: () => void;
 }
 
 type Stage = "idle" | "uploading" | "staging" | "aligning";
@@ -332,8 +333,11 @@ const Upload = forwardRef<UploadHandle, UploadProps>(function Upload(
       addFiles: (files: File[]) => {
         if (stage === "idle") handleFiles(files);
       },
+      startWebcam: () => {
+        if (stage === "idle") startWebcam();
+      },
     }),
-    [stage, handleFiles]
+    [stage, handleFiles, startWebcam]
   );
 
   // Cleanup webcam on unmount
