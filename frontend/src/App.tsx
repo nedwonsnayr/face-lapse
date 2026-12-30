@@ -221,13 +221,22 @@ function PersonWorkspace({ profile, profiles, tabs, onProfileSaved }: {
             aria-haspopup="dialog"
             data-testid="settings-button"
           />
+          {/* On narrow screens the timelapse sits above the library, so the
+              upload area's Take Photo button is far down the page. */}
+          <IconButton
+            icon="camera"
+            label={`Take a photo for ${profile.name}`}
+            className={s.topbarCamera}
+            onClick={() => uploadRef.current?.startWebcam()}
+            data-testid="topbar-webcam-button"
+          />
           <Button
             variant="primary"
             icon="plus"
             onClick={() => uploadRef.current?.openFilePicker()}
             aria-label={`Add photos for ${profile.name}`}
           >
-            Add photos
+            <span className={s.addLabel}>Add photos</span>
           </Button>
         </div>
       </header>
