@@ -155,6 +155,11 @@
   box-shadow: var(--shadow-print);
 }
 
+/* Clear the sticky top bar when the tray is scrolled into view. */
+.stagingTray {
+  scroll-margin-top: calc(var(--topbar-h) + var(--space-3));
+}
+
 .trayHeader {
   display: flex;
   align-items: flex-end;
